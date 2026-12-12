@@ -7,26 +7,38 @@ scan_directories(const std::vector<std::filesystem::path> &directories) {
   for (const std::filesystem::path &path : directories) {
 
     // Check if valid
-    if (!std::filesystem::exists(path)) {
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) {
       continue;
     }
 
-    for (auto &entry : std::filesystem::recursive_directory_iterator(
-             path,
-             std::filesystem::directory_options::skip_permission_denied)) {
+    std::filesystem::recursive_directory_iterator it(
+        path, std::filesystem::directory_options::skip_permission_denied, ec);
+    if (ec) {
+      continue;
+    }
+
+    for (const std::filesystem::recursive_directory_iterator end; it != end;
+         it.increment(ec)) {
+      // Stop walking this root on iteration errors instead of throwing
+      if (ec) {
+        break;
+      }
+
+      const std::filesystem::directory_entry &entry = *it;
 
       // Skip if not regular file
-      if (!std::filesystem::is_regular_file(entry)) {
+      std::error_code type_ec;
+      if (!entry.is_regular_file(type_ec)) {
         continue;
       }
 
-      try {
-        uintmax_t size_bytes = entry.file_size();
-        size_groups[size_bytes].push_back(entry.path());
-
-      } catch (const std::filesystem::filesystem_error &) {
+      std::error_code size_ec;
+      uintmax_t size_bytes = entry.file_size(size_ec);
+      if (size_ec) {
         continue;
       }
+      size_groups[size_bytes].push_back(entry.path());
     }
   }
 
